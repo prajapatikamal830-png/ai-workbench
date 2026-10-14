@@ -282,16 +282,34 @@ export default function WorkbenchPage() {
       <section className="relative flex flex-1 flex-col overflow-hidden bg-[#ffffff]">
         {/* Minimal Gemini Top Bar */}
         <div className="flex h-12 shrink-0 items-center justify-between px-4 sm:px-6 border-b border-[#e5e5e5]/50">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             {!sidebarOpen && (
-              <button
-                onClick={toggleSidebar}
-                type="button"
-                title="Open sidebar"
-                className="flex size-8 items-center justify-center rounded-lg text-[#14213d] hover:bg-[#e5e5e5]/80 active:bg-[#e5e5e5] transition-colors cursor-pointer"
-              >
-                <PanelLeft className="size-4" />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={toggleSidebar}
+                  type="button"
+                  title="Open sidebar"
+                  className="flex size-8 items-center justify-center rounded-lg text-[#14213d] hover:bg-[#e5e5e5]/80 active:bg-[#e5e5e5] transition-colors cursor-pointer"
+                >
+                  <PanelLeft className="size-4" />
+                </button>
+                <div
+                  onClick={toggleSidebar}
+                  className="flex items-center gap-2 cursor-pointer group"
+                  title="Open sidebar"
+                >
+                  <div className="flex size-6 items-center justify-center overflow-hidden rounded-md bg-[#14213d] ring-1 ring-[#2a3754] transition-transform group-hover:scale-105">
+                    <img
+                      src="/logo.png"
+                      alt="Swaraj Logo"
+                      className="size-full object-cover"
+                    />
+                  </div>
+                  <span className="text-[15px] font-semibold tracking-tight text-[#000000]">
+                    Swaraj
+                  </span>
+                </div>
+              </div>
             )}
             <div className="flex items-center gap-1.5 text-sm font-semibold text-[#000000]">
               <span>{model}</span>
