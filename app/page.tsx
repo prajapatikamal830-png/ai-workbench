@@ -26,6 +26,8 @@ export default function WorkbenchPage() {
     setIsGenerating,
     setTelemetry,
     setAvailableModels,
+    setInstalledModels,
+    setOllamaEndpoint,
     setIsOnline,
     setHistoryRuns,
     setIsLoadingHistory,
@@ -109,13 +111,22 @@ export default function WorkbenchPage() {
       const res = await fetch("/api/models");
       const data = await res.json();
       setIsOnline(Boolean(data.online));
+      if (typeof data.endpoint === "string" && data.endpoint.length > 0) {
+        setOllamaEndpoint(data.endpoint);
+      }
+      const installed = Array.isArray(data.installedModels)
+        ? data.installedModels
+        : [];
+      setInstalledModels(installed);
+
       if (Array.isArray(data.models) && data.models.length > 0) {
         setAvailableModels(data.models);
         const currentModel = useWorkbenchStore.getState().model;
-        if (!data.models.includes(currentModel)) {
-          const preferred = data.models.includes("moondream:latest")
+        const pool = installed.length > 0 ? installed : data.models;
+        if (!pool.includes(currentModel)) {
+          const preferred = pool.includes("moondream:latest")
             ? "moondream:latest"
-            : data.models[0];
+            : pool[0];
           setModel(preferred);
         }
       }

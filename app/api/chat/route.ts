@@ -1,17 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-
-function isVisionModel(modelName: string): boolean {
-  const lower = modelName.toLowerCase();
-  return (
-    lower.includes("minicpm") ||
-    lower.includes("moondream") ||
-    lower.includes("llava") ||
-    lower.includes("vision") ||
-    lower.includes("vl")
-  );
-}
+import { getOllamaBaseUrl, isVisionModel } from "@/lib/ollama";
 
 export async function POST(req: NextRequest) {
+  const ollamaBaseUrl = getOllamaBaseUrl();
   try {
     const body = await req.json();
     const {
@@ -31,7 +22,7 @@ export async function POST(req: NextRequest) {
     // Auto-route to an installed vision model (minicpm-v or moondream) to prevent 400 Bad Request
     if (hasIncomingImages && !isVision) {
       try {
-        const tagsRes = await fetch("http://127.0.0.1:11434/api/tags", {
+        const tagsRes = await fetch(`${ollamaBaseUrl}/api/tags`, {
           signal: AbortSignal.timeout(1500),
         });
         if (tagsRes.ok) {
@@ -90,7 +81,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const ollamaResponse = await fetch("http://127.0.0.1:11434/api/chat", {
+    const ollamaResponse = await fetch(`${ollamaBaseUrl}/api/chat`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -133,7 +124,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     return NextResponse.json(
       {
-        error: "Failed to communicate with local Ollama server (http://127.0.0.1:11434)",
+        error: `Failed to communicate with local Ollama server (${ollamaBaseUrl})`,
         details: error instanceof Error ? error.message : String(error),
       },
       { status: 502 }

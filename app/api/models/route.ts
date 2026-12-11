@@ -1,11 +1,20 @@
 import { NextResponse } from "next/server";
+import {
+  RECOMMENDED_MODELS,
+  getOllamaBaseUrl,
+  getOllamaDisplayEndpoint,
+} from "@/lib/ollama";
 
 export async function GET() {
+  const baseUrl = getOllamaBaseUrl();
+  const endpoint = getOllamaDisplayEndpoint(baseUrl);
+  const recommended = [...RECOMMENDED_MODELS];
+
   try {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 2500);
 
-    const res = await fetch("http://127.0.0.1:11434/api/tags", {
+    const res = await fetch(`${baseUrl}/api/tags`, {
       cache: "no-store",
       signal: controller.signal,
     });
@@ -16,20 +25,27 @@ export async function GET() {
     }
 
     const data = await res.json();
-    const defaultModels = ["llama3.2:3b", "minicpm-v:latest", "moondream:latest", "gemma2:2b"];
-    const models = Array.isArray(data?.models)
-      ? data.models.map((m: { name?: string; model?: string }) => m.name || m.model || "moondream:latest")
-      : defaultModels;
+    const installedModels: string[] = Array.isArray(data?.models)
+      ? data.models
+          .map((m: { name?: string; model?: string }) => m.name || m.model)
+          .filter((name: string | undefined): name is string => Boolean(name))
+      : [];
 
     return NextResponse.json({
       online: true,
-      models: models.length > 0 ? models : defaultModels,
+      endpoint,
+      installedModels,
+      recommendedModels: recommended,
+      models: installedModels.length > 0 ? installedModels : recommended,
       details: data?.models || [],
     });
   } catch (error) {
     return NextResponse.json({
       online: false,
-      models: ["llama3.2:3b", "minicpm-v:latest", "moondream:latest", "gemma2:2b"],
+      endpoint,
+      installedModels: [],
+      recommendedModels: recommended,
+      models: recommended,
       error: error instanceof Error ? error.message : "Unable to connect to Ollama",
     });
   }

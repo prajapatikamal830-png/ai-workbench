@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { PromptRun, NotebookSource } from "./db";
+import { RECOMMENDED_MODELS } from "./ollama";
 
 export interface SystemPreset {
   id: string;
@@ -122,9 +123,13 @@ interface WorkbenchState {
   // Model & Server
   model: string;
   availableModels: string[];
+  installedModels: string[];
+  ollamaEndpoint: string;
   isOnline: boolean;
   setModel: (model: string) => void;
   setAvailableModels: (models: string[]) => void;
+  setInstalledModels: (models: string[]) => void;
+  setOllamaEndpoint: (endpoint: string) => void;
   setIsOnline: (online: boolean) => void;
 
   // Inference Settings & Personal Intelligence
@@ -254,7 +259,9 @@ const initialSelectedModel = (() => {
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   // Defaults
   model: initialSelectedModel,
-  availableModels: ["llama3.2:3b", "minicpm-v:latest", "moondream:latest", "gemma2:2b"],
+  availableModels: [...RECOMMENDED_MODELS],
+  installedModels: [],
+  ollamaEndpoint: "127.0.0.1:11434",
   isOnline: true,
   setModel: (model) => {
     if (typeof window !== "undefined") {
@@ -265,6 +272,8 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     set({ model });
   },
   setAvailableModels: (availableModels) => set({ availableModels }),
+  setInstalledModels: (installedModels) => set({ installedModels }),
+  setOllamaEndpoint: (ollamaEndpoint) => set({ ollamaEndpoint }),
   setIsOnline: (isOnline) => set({ isOnline }),
 
   // Persona & Temp & Personal Intelligence
