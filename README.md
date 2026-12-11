@@ -1,5 +1,7 @@
 # Swaraj // Sovereign On-Premise Agentic AI Workbench
 
+<!-- Local development and usage documentation. -->
+
 An ultra-premium, 100% offline, sovereign agentic AI workbench built for confidential industrial engineering.
 
 Powered by open-weight local multimodal LLMs (`moondream:latest`, `gemma2:2b` via Ollama), local SQLite persistence via `@libsql/client`, Next.js 16 App Router, Tailwind CSS v4, and a tailored Google Gemini-inspired UI.
