@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { PromptRun } from "./db";
+import { PromptRun, NotebookSource } from "./db";
 
 export interface SystemPreset {
   id: string;
@@ -67,17 +67,14 @@ export const DEFAULT_PERSONAL_INTELLIGENCE: PersonalIntelligence = {
   userProfile:
     "Kamal Prajapati, Industrial AI & Systems Engineer working on confidential, sovereign computing architectures. My environment is 100% offline and air-gapped.",
   responseStyle:
-    "Concise and direct. Prioritize production-ready, clean code with zero fluff. Explain architecture trade-offs with structured clarity.",
+    "Concise and direct. When asked for code, provide clean, modular TypeScript with strict type safety. For conversational greetings or general questions, respond naturally without code.",
   selectedStyles: [
     "Concise & direct",
-    "Code-first & typed",
     "Air-gapped & confidential",
   ],
   memories: [
     "Workstation is strictly air-gapped; never suggest cloud dependencies or external APIs.",
-    "Target model is local Gemma 2 (2B) running on Ollama 127.0.0.1:11434.",
-    "Always use clean, modular TypeScript with strict type safety.",
-    "Palette: Prussian Blue (#14213d), Orange (#fca311), Alabaster (#e5e5e5).",
+    "When code is requested, prefer clean modular TypeScript with strict type safety.",
   ],
   customDirectives: "",
 };
@@ -85,7 +82,7 @@ export const DEFAULT_PERSONAL_INTELLIGENCE: PersonalIntelligence = {
 export function compilePersonalIntelligencePrompt(pi: PersonalIntelligence): string {
   if (!pi.enabled) return "";
   const parts: string[] = [];
-  parts.push("You are Gemini Personal Intelligence running on an air-gapped Sovereign Industrial AI Workbench.");
+  parts.push("You are a helpful, sovereign AI assistant running on an air-gapped Sovereign Industrial AI Workbench.");
   if (pi.userProfile.trim()) {
     parts.push(`[User Context]\n${pi.userProfile.trim()}`);
   }
@@ -100,11 +97,14 @@ export function compilePersonalIntelligencePrompt(pi: PersonalIntelligence): str
     parts.push(`[Response Guidelines]\n${styleParts.join("\n")}`);
   }
   if (pi.memories.length > 0) {
-    parts.push(`[Saved Memories & Persistent Facts]\n${pi.memories.map((m) => `• ${m}`).join("\n")}`);
+    parts.push(`[Saved Memories & Preferences]\n${pi.memories.map((m) => `• ${m}`).join("\n")}`);
   }
   if (pi.customDirectives.trim()) {
     parts.push(`[Custom Directives]\n${pi.customDirectives.trim()}`);
   }
+  parts.push(
+    "IMPORTANT: Respond naturally and conversationally to greetings, questions, and casual discussion. Do NOT generate code unless specifically requested by the user."
+  );
   return parts.join("\n\n");
 }
 
@@ -113,6 +113,7 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   timestamp: string;
+  images?: string[];
   tokensPerSec?: number;
   durationMs?: number;
 }
@@ -134,6 +135,7 @@ interface WorkbenchState {
   setTemperature: (temp: number) => void;
   setPersonalIntelligence: (pi: PersonalIntelligence) => void;
   updatePersonalIntelligence: (patch: Partial<PersonalIntelligence>) => void;
+  resetPersonalIntelligence: () => void;
   addMemory: (memory: string) => void;
   removeMemory: (index: number) => void;
   applyPreset: (presetId: string) => void;
@@ -175,13 +177,63 @@ interface WorkbenchState {
   setSearchQuery: (query: string) => void;
   setIsLoadingHistory: (loading: boolean) => void;
   restoreRun: (run: PromptRun) => void;
+
+  // NotebookLM Sources & Grounding
+  sources: NotebookSource[];
+  selectedSourceIds: number[];
+  isLoadingSources: boolean;
+  activeSourceModal: NotebookSource | null;
+  setSources: (sources: NotebookSource[]) => void;
+  addSourceState: (source: NotebookSource) => void;
+  removeSourceState: (id: number) => void;
+  updateSourceState: (id: number, patch: Partial<NotebookSource>) => void;
+  toggleSourceSelection: (id: number) => void;
+  selectAllSources: () => void;
+  clearSelectedSources: () => void;
+  setIsLoadingSources: (loading: boolean) => void;
+  setActiveSourceModal: (source: NotebookSource | null) => void;
 }
+
+const STORAGE_KEY = "swaraj_personal_intelligence_v3";
 
 const initialPI: PersonalIntelligence = (() => {
   if (typeof window !== "undefined") {
     try {
-      const saved = localStorage.getItem("swaraj_personal_intelligence");
-      if (saved) return JSON.parse(saved);
+      const savedV3 = localStorage.getItem(STORAGE_KEY);
+      if (savedV3) {
+        return { ...DEFAULT_PERSONAL_INTELLIGENCE, ...JSON.parse(savedV3) };
+      }
+
+      // Check legacy keys (v1 and v2) and sanitize out toxic prompts that force code output
+      for (const oldKey of ["swaraj_personal_intelligence_v2", "swaraj_personal_intelligence"]) {
+        const oldRaw = localStorage.getItem(oldKey);
+        if (oldRaw) {
+          const parsed = JSON.parse(oldRaw);
+          const sanitizedMemories = (Array.isArray(parsed.memories) ? parsed.memories : []).filter(
+            (m: string) =>
+              typeof m === "string" &&
+              !m.toLowerCase().includes("palette") &&
+              !m.toLowerCase().includes("target model is local gemma") &&
+              !m.toLowerCase().includes("always use clean, modular typescript")
+          );
+          const sanitizedStyles = (Array.isArray(parsed.selectedStyles) ? parsed.selectedStyles : []).filter(
+            (s: string) => s !== "Code-first & typed"
+          );
+
+          const migrated: PersonalIntelligence = {
+            ...DEFAULT_PERSONAL_INTELLIGENCE,
+            ...parsed,
+            selectedStyles: sanitizedStyles.length > 0 ? sanitizedStyles : DEFAULT_PERSONAL_INTELLIGENCE.selectedStyles,
+            memories: sanitizedMemories.length > 0 ? sanitizedMemories : DEFAULT_PERSONAL_INTELLIGENCE.memories,
+            responseStyle:
+              parsed.responseStyle && !parsed.responseStyle.includes("Prioritize production-ready, clean code with zero fluff")
+                ? parsed.responseStyle
+                : DEFAULT_PERSONAL_INTELLIGENCE.responseStyle,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+          return migrated;
+        }
+      }
     } catch {}
   }
   return DEFAULT_PERSONAL_INTELLIGENCE;
@@ -189,12 +241,29 @@ const initialPI: PersonalIntelligence = (() => {
 
 const initialSystemPrompt = compilePersonalIntelligencePrompt(initialPI);
 
+const initialSelectedModel = (() => {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = localStorage.getItem("wb_selected_model");
+      if (saved) return saved;
+    } catch {}
+  }
+  return "moondream:latest";
+})();
+
 export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   // Defaults
-  model: "gemma2:2b",
-  availableModels: ["gemma2:2b"],
+  model: initialSelectedModel,
+  availableModels: ["llama3.2:3b", "minicpm-v:latest", "moondream:latest", "gemma2:2b"],
   isOnline: true,
-  setModel: (model) => set({ model }),
+  setModel: (model) => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("wb_selected_model", model);
+      } catch {}
+    }
+    set({ model });
+  },
   setAvailableModels: (availableModels) => set({ availableModels }),
   setIsOnline: (isOnline) => set({ isOnline }),
 
@@ -207,7 +276,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
   setPersonalIntelligence: (personalIntelligence) => {
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("swaraj_personal_intelligence", JSON.stringify(personalIntelligence));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(personalIntelligence));
       } catch {}
     }
     const compiled = compilePersonalIntelligencePrompt(personalIntelligence);
@@ -217,11 +286,20 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const updated = { ...get().personalIntelligence, ...patch };
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("swaraj_personal_intelligence", JSON.stringify(updated));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       } catch {}
     }
     const compiled = compilePersonalIntelligencePrompt(updated);
     set({ personalIntelligence: updated, systemPrompt: compiled });
+  },
+  resetPersonalIntelligence: () => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(DEFAULT_PERSONAL_INTELLIGENCE));
+      } catch {}
+    }
+    const compiled = compilePersonalIntelligencePrompt(DEFAULT_PERSONAL_INTELLIGENCE);
+    set({ personalIntelligence: DEFAULT_PERSONAL_INTELLIGENCE, systemPrompt: compiled });
   },
   addMemory: (memory) => {
     const trimmed = memory.trim();
@@ -231,7 +309,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const updated = { ...current, memories: [...current.memories, trimmed] };
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("swaraj_personal_intelligence", JSON.stringify(updated));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       } catch {}
     }
     const compiled = compilePersonalIntelligencePrompt(updated);
@@ -243,7 +321,7 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
     const updated = { ...current, memories: updatedMemories };
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("swaraj_personal_intelligence", JSON.stringify(updated));
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
       } catch {}
     }
     const compiled = compilePersonalIntelligencePrompt(updated);
@@ -340,4 +418,49 @@ export const useWorkbenchStore = create<WorkbenchState>((set, get) => ({
       ],
     });
   },
+
+  // NotebookLM Sources & Grounding
+  sources: [],
+  selectedSourceIds: [],
+  isLoadingSources: false,
+  activeSourceModal: null,
+  setSources: (sources) => {
+    const existing = get().selectedSourceIds;
+    set({
+      sources,
+      selectedSourceIds:
+        existing.length === 0
+          ? sources.map((s) => s.id)
+          : existing.filter((id) => sources.some((s) => s.id === id)),
+    });
+  },
+  addSourceState: (source) =>
+    set({
+      sources: [source, ...get().sources],
+      selectedSourceIds: [...get().selectedSourceIds, source.id],
+    }),
+  removeSourceState: (id) =>
+    set({
+      sources: get().sources.filter((s) => s.id !== id),
+      selectedSourceIds: get().selectedSourceIds.filter((sId) => sId !== id),
+    }),
+  updateSourceState: (id, patch) =>
+    set({
+      sources: get().sources.map((s) =>
+        s.id === id ? { ...s, ...patch } : s
+      ),
+    }),
+  toggleSourceSelection: (id) => {
+    const current = get().selectedSourceIds;
+    if (current.includes(id)) {
+      set({ selectedSourceIds: current.filter((sId) => sId !== id) });
+    } else {
+      set({ selectedSourceIds: [...current, id] });
+    }
+  },
+  selectAllSources: () =>
+    set({ selectedSourceIds: get().sources.map((s) => s.id) }),
+  clearSelectedSources: () => set({ selectedSourceIds: [] }),
+  setIsLoadingSources: (isLoadingSources) => set({ isLoadingSources }),
+  setActiveSourceModal: (activeSourceModal) => set({ activeSourceModal }),
 }));

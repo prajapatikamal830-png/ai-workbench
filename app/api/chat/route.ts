@@ -1,31 +1,91 @@
 import { NextRequest, NextResponse } from "next/server";
 
+function isVisionModel(modelName: string): boolean {
+  const lower = modelName.toLowerCase();
+  return (
+    lower.includes("minicpm") ||
+    lower.includes("moondream") ||
+    lower.includes("llava") ||
+    lower.includes("vision") ||
+    lower.includes("vl")
+  );
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
-      model = "gemma2:2b",
+      model = "moondream:latest",
       messages = [],
       systemPrompt = "",
       temperature = 0.7,
     } = body;
 
-    // Deep copy messages
-    const formattedMessages = messages.map((m: { role: string; content: string }) => ({
-      role: m.role,
-      content: m.content,
-    }));
+    const hasIncomingImages = messages.some(
+      (m: { images?: string[] }) => m.images && m.images.length > 0
+    );
+    let effectiveModel = model;
+    let isVision = isVisionModel(effectiveModel);
 
-    // Gemma 2 Compatibility: prepend system instructions to the first user message
+    // If multimodal images are present, but the requested model is strictly text-only:
+    // Auto-route to an installed vision model (minicpm-v or moondream) to prevent 400 Bad Request
+    if (hasIncomingImages && !isVision) {
+      try {
+        const tagsRes = await fetch("http://127.0.0.1:11434/api/tags", {
+          signal: AbortSignal.timeout(1500),
+        });
+        if (tagsRes.ok) {
+          const tagsData = await tagsRes.json();
+          const installedNames: string[] = (tagsData.models || []).map(
+            (m: { name: string }) => m.name
+          );
+          const candidate =
+            installedNames.find((n) => n.toLowerCase().includes("minicpm")) ||
+            installedNames.find((n) => n.toLowerCase().includes("moondream")) ||
+            installedNames.find((n) => isVisionModel(n));
+          if (candidate) {
+            effectiveModel = candidate;
+            isVision = true;
+          }
+        }
+      } catch {
+        // Fallback silently if tags check times out
+      }
+    }
+
+    // Filter and sanitize messages, removing any previous system messages from history
+    const formattedMessages = messages
+      .filter((m: { role: string; content?: string }) => m.role !== "system" && m.content && m.content.trim().length > 0)
+      .map((m: { role: string; content: string; images?: string[] }) => ({
+        role: m.role,
+        content: m.content,
+        // Only forward images if the target model supports multimodal data
+        ...(isVision && m.images && m.images.length > 0
+          ? {
+              images: m.images.map((img) =>
+                img.replace(/^data:image\/[a-zA-Z0-9.+]+;base64,/, "")
+              ),
+            }
+          : {}),
+      }));
+
+    // Inject system prompt (Prepend for Moondream compatibility, native role for others)
     if (systemPrompt && typeof systemPrompt === "string" && systemPrompt.trim().length > 0) {
-      const firstUserIndex = formattedMessages.findIndex((m: { role: string }) => m.role === "user");
-      const instructionPrefix = `[System Instructions: ${systemPrompt.trim()}]\n\n`;
-      if (firstUserIndex !== -1) {
-        formattedMessages[firstUserIndex].content = `${instructionPrefix}${formattedMessages[firstUserIndex].content}`;
+      const isMoondream = effectiveModel.toLowerCase().includes("moondream");
+      if (isMoondream) {
+        const firstUser = formattedMessages.find((m: { role: string }) => m.role === "user");
+        if (firstUser) {
+          firstUser.content = `[Instructions: ${systemPrompt.trim()}]\n\n${firstUser.content}`;
+        } else {
+          formattedMessages.unshift({
+            role: "user",
+            content: `[Instructions: ${systemPrompt.trim()}]`,
+          });
+        }
       } else {
         formattedMessages.unshift({
-          role: "user",
-          content: instructionPrefix,
+          role: "system",
+          content: systemPrompt.trim(),
         });
       }
     }
@@ -36,11 +96,13 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model,
+        model: effectiveModel,
         messages: formattedMessages,
         stream: true,
         options: {
           temperature: typeof temperature === "number" ? temperature : 0.7,
+          num_ctx: 8192,
+          num_predict: 2048,
         },
       }),
     });

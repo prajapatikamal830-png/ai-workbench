@@ -10,23 +10,31 @@ import {
   Zap,
   Clock,
   RotateCcw,
+  FileDown,
+  BookPlus,
 } from "lucide-react";
 import { ChatMessage, useWorkbenchStore } from "@/lib/store";
 import { CodeBlock } from "./CodeBlock";
+import { exportMarkdownToPdf } from "@/lib/pdf";
 
 interface MessageItemProps {
   message: ChatMessage;
   isStreaming?: boolean;
   onRerun?: (prompt: string) => void;
+  onSaveAsSource?: (title: string, content: string) => Promise<void>;
+  onStructureWithLlama?: (content: string) => void;
 }
 
 export function MessageItem({
   message,
   isStreaming = false,
   onRerun,
+  onSaveAsSource,
+  onStructureWithLlama,
 }: MessageItemProps) {
   const { model } = useWorkbenchStore();
   const [copied, setCopied] = useState(false);
+  const [savedNote, setSavedNote] = useState(false);
 
   const handleCopy = async () => {
     try {
@@ -36,6 +44,16 @@ export function MessageItem({
     } catch {
       // Fallback
     }
+  };
+
+  const handleSaveNote = async () => {
+    if (!onSaveAsSource || savedNote || !message.content.trim()) return;
+    const lines = message.content.split("\n").filter((l) => l.trim().length > 0);
+    const titleCandidate =
+      lines[0]?.replace(/^[#*\s-]+/, "").trim().slice(0, 50) || "Digital Study Note";
+    await onSaveAsSource(titleCandidate, message.content);
+    setSavedNote(true);
+    setTimeout(() => setSavedNote(false), 2500);
   };
 
   const isUser = message.role === "user";
@@ -53,6 +71,21 @@ export function MessageItem({
             </div>
             <span className="text-[#e5e5e5]/80">{message.timestamp}</span>
           </div>
+
+          {message.images && message.images.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {message.images.map((img, idx) => (
+                <div key={idx} className="max-w-xs overflow-hidden rounded-xl border border-white/20 shadow-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={img.startsWith("data:") ? img : `data:image/jpeg;base64,${img}`}
+                    alt="User uploaded attachment"
+                    className="max-h-60 w-auto object-contain rounded-xl"
+                  />
+                </div>
+              ))}
+            </div>
+          )}
 
           <p className="whitespace-pre-wrap font-sans text-sm leading-relaxed selection:bg-[#fca311]/30">
             {message.content}
@@ -125,7 +158,7 @@ export function MessageItem({
             onClick={handleCopy}
             type="button"
             title="Copy entire response"
-            className="flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] text-[#14213d]/70 transition-colors hover:bg-[#e5e5e5]/50 hover:text-[#000000]"
+            className="flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] text-[#14213d]/70 transition-colors hover:bg-[#e5e5e5]/50 hover:text-[#000000] cursor-pointer"
           >
             {copied ? (
               <>
@@ -139,6 +172,57 @@ export function MessageItem({
               </>
             )}
           </button>
+
+          <button
+            onClick={() =>
+              exportMarkdownToPdf({
+                title: "Digital Study Notes",
+                markdown: message.content,
+                modelName: model,
+              })
+            }
+            type="button"
+            title="Export as styled PDF document"
+            className="flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] text-[#14213d]/70 transition-colors hover:bg-[#e5e5e5]/50 hover:text-[#000000] cursor-pointer"
+          >
+            <FileDown className="size-3 text-[#fca311]" />
+            <span>PDF</span>
+          </button>
+
+          {/* 1-Click Save to Notebook Sources */}
+          {onSaveAsSource && !isStreaming && (
+            <button
+              onClick={handleSaveNote}
+              type="button"
+              title="Save directly into your Notebook Sources for grounding"
+              className="flex items-center gap-1.5 rounded-md px-2 py-1 font-mono text-[11px] text-[#14213d]/80 transition-colors hover:bg-[#e5e5e5]/50 hover:text-[#000000] cursor-pointer"
+            >
+              {savedNote ? (
+                <>
+                  <Check className="size-3 text-[#fca311]" />
+                  <span className="text-[#fca311] font-bold">Saved!</span>
+                </>
+              ) : (
+                <>
+                  <BookPlus className="size-3 text-[#14213d]/70" />
+                  <span>+ Note</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {/* 1-Click Format with Llama 3.2 */}
+          {onStructureWithLlama && !isStreaming && (
+            <button
+              onClick={() => onStructureWithLlama(message.content)}
+              type="button"
+              title="Re-structure this output into clean study notes with Llama 3.2"
+              className="flex items-center gap-1.5 rounded-md bg-[#fca311]/10 border border-[#fca311]/30 px-2 py-1 font-mono text-[11px] text-[#b36b00] transition-colors hover:bg-[#fca311]/25 cursor-pointer"
+            >
+              <Sparkles className="size-3 text-[#fca311]" />
+              <span className="hidden sm:inline">⚡ Structure Note</span>
+            </button>
+          )}
         </div>
       </div>
 

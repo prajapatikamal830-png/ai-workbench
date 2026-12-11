@@ -7,6 +7,7 @@ import {
   Code2,
   ArrowRight,
   Layers,
+  BookOpen,
 } from "lucide-react";
 
 interface EmptyStateProps {
@@ -39,6 +40,14 @@ export function EmptyState({ onSelectPrompt }: EmptyStateProps) {
       prompt:
         "Write a high-throughput zero-copy binary parser in TypeScript using ArrayBuffer and DataView for a 16-byte fixed-header protocol (magic bytes, version, payload length, CRC32).",
     },
+    {
+      title: "NotebookLM Source Synthesis",
+      badge: "NOTEBOOKLM",
+      icon: BookOpen,
+      description: "Synthesize all active notes into a structured executive briefing and study guide.",
+      prompt:
+        "Synthesize all active notebook sources into a clean executive summary, key concepts breakdown, and action items list with source citations [1], [2].",
+    },
   ];
 
   return (
@@ -68,7 +77,7 @@ export function EmptyState({ onSelectPrompt }: EmptyStateProps) {
       </p>
 
       {/* 3 Clickable Starter Prompt Cards */}
-      <div className="mt-8 grid w-full grid-cols-1 gap-3.5 sm:grid-cols-3">
+      <div className="mt-8 grid w-full grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {starterPrompts.map((item, idx) => {
           const Icon = item.icon;
           return (
@@ -110,9 +119,13 @@ export function EmptyState({ onSelectPrompt }: EmptyStateProps) {
       <div className="mt-7 flex items-center gap-2 text-xs text-[#14213d]/70">
         <span>Press</span>
         <kbd className="rounded border border-[#e5e5e5] bg-[#ffffff] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#14213d] shadow-2xs">
-          Ctrl + Enter
+          Enter
         </kbd>
-        <span>to execute prompt anytime</span>
+        <span>to execute prompt,</span>
+        <kbd className="rounded border border-[#e5e5e5] bg-[#ffffff] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#14213d] shadow-2xs">
+          Shift + Enter
+        </kbd>
+        <span>for new line</span>
       </div>
     </div>
   );

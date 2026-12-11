@@ -16,19 +16,20 @@ export async function GET() {
     }
 
     const data = await res.json();
+    const defaultModels = ["llama3.2:3b", "minicpm-v:latest", "moondream:latest", "gemma2:2b"];
     const models = Array.isArray(data?.models)
-      ? data.models.map((m: { name?: string; model?: string }) => m.name || m.model || "gemma2:2b")
-      : ["gemma2:2b"];
+      ? data.models.map((m: { name?: string; model?: string }) => m.name || m.model || "moondream:latest")
+      : defaultModels;
 
     return NextResponse.json({
       online: true,
-      models: models.length > 0 ? models : ["gemma2:2b"],
+      models: models.length > 0 ? models : defaultModels,
       details: data?.models || [],
     });
   } catch (error) {
     return NextResponse.json({
       online: false,
-      models: ["gemma2:2b"],
+      models: ["llama3.2:3b", "minicpm-v:latest", "moondream:latest", "gemma2:2b"],
       error: error instanceof Error ? error.message : "Unable to connect to Ollama",
     });
   }

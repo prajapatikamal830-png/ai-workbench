@@ -2,13 +2,18 @@
 
 An ultra-premium, 100% offline, sovereign agentic AI workbench built for confidential industrial engineering.
 
-Powered by open-weight local multimodal LLMs (`gemma2:2b` via Ollama), local SQLite persistence via `@libsql/client`, Next.js 16 App Router, Tailwind CSS v4, and a tailored Google Gemini-inspired UI.
+Powered by open-weight local multimodal LLMs (`moondream:latest`, `gemma2:2b` via Ollama), local SQLite persistence via `@libsql/client`, Next.js 16 App Router, Tailwind CSS v4, and a tailored Google Gemini-inspired UI.
 
 ![Swaraj AI Workbench](/public/logo.png)
 
 ## Core Capabilities
 
 - **100% Air-Gapped & Offline**: Zero telemetry, zero cloud dependencies. Works completely disconnected on local network at `http://127.0.0.1:11434`.
+- **NotebookLM Source Grounding & Anti-Hallucination**:
+  - Upload handwritten note photos or digital notes into persistent SQLite storage.
+  - One-click Vision AI transcription for handwriting.
+  - Strict zero-hallucination grounding with verified source citations `[1]`, `[2]`.
+  - 1-Click Studio tools: Executive Briefing Doc, Study Guide & Quiz, FAQ Generator, Action Item Checklists, and Audio Overview Scripts.
 - **Gemini Personal Intelligence**:
   - Contextual user profile injection for local models.
   - Multi-select response style directives (Concise, Code-First, Air-Gapped, Structured).
@@ -23,7 +28,8 @@ Powered by open-weight local multimodal LLMs (`gemma2:2b` via Ollama), local SQL
 ## Tech Stack
 
 - **Framework**: Next.js 16.4.0 (Turbopack, App Router)
-- **Local LLM Engine**: Ollama (`http://127.0.0.1:11434`, default `gemma2:2b`)
+- **Local LLM Engine**: Ollama (`http://127.0.0.1:11434`, default `moondream:latest` or `gemma2:2b`)
+- **Multimodal Support**: Visual reasoning with `moondream:latest` via image attachment & paste
 - **Database**: SQLite with `@libsql/client` (`workbench.db`)
 - **Styling**: Tailwind CSS v4 + Vanilla CSS Design Tokens
 - **Icons**: Lucide React

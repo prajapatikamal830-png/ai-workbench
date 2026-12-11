@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const {
-      model = "gemma2:2b",
+      model = "moondream:latest",
       system_prompt = null,
       user_prompt,
       response,

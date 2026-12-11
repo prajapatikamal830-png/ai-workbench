@@ -13,6 +13,7 @@ import {
   Info,
 } from "lucide-react";
 import { useWorkbenchStore, SYSTEM_PRESETS } from "@/lib/store";
+import { ModelSelector } from "./ModelSelector";
 
 interface LeftInspectorProps {
   onRefreshModels: () => void;
@@ -96,23 +97,14 @@ export function LeftInspector({
               </div>
 
               {/* Model Select Box */}
-              <div className="relative">
-                <select
-                  id="model-select"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  className="w-full appearance-none rounded-lg border border-white/[0.08] bg-zinc-900/80 px-3 py-2 pr-8 font-mono text-xs font-medium text-zinc-200 outline-none transition-all hover:border-white/[0.15] focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30"
-                >
-                  {availableModels.map((m) => (
-                    <option key={m} value={m} className="bg-zinc-900 text-zinc-200">
-                      {m}
-                    </option>
-                  ))}
-                </select>
-                <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400">
-                  <ChevronDown className="size-3.5" />
-                </div>
-              </div>
+              <ModelSelector
+                variant="sidebar"
+                model={model}
+                availableModels={availableModels}
+                onSelect={setModel}
+                onRefresh={onRefreshModels}
+                isRefreshing={isRefreshingModels}
+              />
 
               <div className="flex items-center justify-between font-mono text-[10px] text-zinc-500 px-0.5">
                 <span>Engine: Ollama Local</span>

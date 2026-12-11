@@ -28,13 +28,22 @@ import {
   User,
   SlidersHorizontal,
   Bookmark,
+  RotateCcw,
+  Layers,
+  FileText,
+  BookOpen,
+  HelpCircle,
+  CheckSquare,
+  Edit3,
 } from "lucide-react";
 import {
   useWorkbenchStore,
   SYSTEM_PRESETS,
   STYLE_OPTIONS,
+  DEFAULT_PERSONAL_INTELLIGENCE,
 } from "@/lib/store";
-import { PromptRun } from "@/lib/db";
+import { PromptRun, NotebookSource } from "@/lib/db";
+import { ModelSelector } from "./ModelSelector";
 
 interface UnifiedSidebarProps {
   onRefreshModels: () => void;
@@ -42,9 +51,12 @@ interface UnifiedSidebarProps {
   onClearHistory: () => void;
   onDeleteRun: (id: number) => void;
   isRefreshingModels?: boolean;
+  onTriggerStudioAction?: (prompt: string) => void;
+  onOpenSourceModal?: (sourceToEdit?: NotebookSource | null) => void;
+  onDeleteSource?: (id: number) => void;
 }
 
-type SidebarView = "chats" | "instruction" | "projects" | "history";
+type SidebarView = "chats" | "sources" | "instruction" | "history";
 
 export function UnifiedSidebar({
   onRefreshModels,
@@ -52,6 +64,9 @@ export function UnifiedSidebar({
   onClearHistory,
   onDeleteRun,
   isRefreshingModels = false,
+  onTriggerStudioAction,
+  onOpenSourceModal,
+  onDeleteSource,
 }: UnifiedSidebarProps) {
   const {
     sidebarOpen,
@@ -64,6 +79,7 @@ export function UnifiedSidebar({
     setTemperature,
     personalIntelligence,
     updatePersonalIntelligence,
+    resetPersonalIntelligence,
     addMemory,
     removeMemory,
     historyRuns,
@@ -73,6 +89,11 @@ export function UnifiedSidebar({
     setSearchQuery,
     clearMessages,
     isOnline,
+    sources,
+    selectedSourceIds,
+    toggleSourceSelection,
+    selectAllSources,
+    clearSelectedSources,
   } = useWorkbenchStore();
 
   const [currentView, setCurrentView] = useState<SidebarView>("chats");
@@ -121,6 +142,15 @@ export function UnifiedSidebar({
     });
     setJustSavedPI(true);
     setTimeout(() => setJustSavedPI(false), 2200);
+  };
+
+  const handleResetPI = () => {
+    resetPersonalIntelligence();
+    setDraftProfile(DEFAULT_PERSONAL_INTELLIGENCE.userProfile);
+    setDraftResponseStyle(DEFAULT_PERSONAL_INTELLIGENCE.responseStyle);
+    setDraftCustomDirectives(DEFAULT_PERSONAL_INTELLIGENCE.customDirectives);
+    setJustSavedPI(true);
+    setTimeout(() => setJustSavedPI(false), 2000);
   };
 
   const handleSelectPreset = (presetId: string) => {
@@ -258,15 +288,20 @@ export function UnifiedSidebar({
                   <span>Agent</span>
                 </button>
 
-                {/* Projects */}
+                {/* NotebookLM Sources & Notes */}
                 <button
-                  onClick={() => setCurrentView("projects")}
+                  onClick={() => setCurrentView("sources")}
                   type="button"
                   className="flex w-full items-center justify-between rounded-full px-3.5 py-2.5 text-[13.5px] font-medium text-[#929eb9] hover:bg-[#121828] hover:text-white transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-3">
-                    <Folder className="size-4 text-[#717e9c]" />
-                    <span>Projects</span>
+                    <Layers className="size-4 text-[#fca311]" />
+                    <span>Notebook Sources</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="rounded-full bg-[#1e2840] px-2 py-0.5 font-mono text-[10px] font-bold text-[#fca311]">
+                      {selectedSourceIds.length}/{sources.length}
+                    </span>
                   </div>
                 </button>
 
@@ -396,6 +431,236 @@ export function UnifiedSidebar({
                   )}
                 </div>
               </div>
+            </div>
+          ) : currentView === "sources" ? (
+            /* 2. DEDICATED NOTEBOOKLM SOURCES VIEW */
+            <div className="flex flex-1 flex-col overflow-y-auto px-3.5 pt-2 pb-6 space-y-4">
+              {/* Header with Back button and Add Source */}
+              <div className="flex items-center justify-between pb-2 border-b border-[#1a2236]">
+                <button
+                  onClick={() => setCurrentView("chats")}
+                  className="flex items-center gap-1.5 text-xs font-semibold text-white hover:text-[#fca311] transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="size-3.5" />
+                  <span>Notebook Sources ({sources.length})</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenSourceModal?.(null)}
+                  className="flex items-center gap-1 rounded-lg bg-[#fca311] px-2.5 py-1 text-xs font-bold text-black hover:bg-[#e5940f] transition-all cursor-pointer shadow-xs"
+                >
+                  <Plus className="size-3.5" />
+                  <span>Add Note</span>
+                </button>
+              </div>
+
+              {/* Zero-Hallucination Grounding Status Card */}
+              <div className="rounded-xl border border-[#1e2840] bg-[#131929] p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                    <Layers className="size-3.5 text-[#fca311]" />
+                    <span>Grounding Context</span>
+                  </div>
+                  <span className="rounded-full bg-[#fca311]/20 px-2 py-0.5 text-[9.5px] font-mono font-bold text-[#fca311]">
+                    {selectedSourceIds.length} of {sources.length} Active
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#8a96b2] leading-relaxed">
+                  Only checked sources are injected into the model. The AI cites facts using [1], [2] and refuses to hallucinate facts outside your notes.
+                </p>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={selectAllSources}
+                    className="text-[10.5px] font-mono text-[#fca311] hover:underline cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-[#1e2840]">•</span>
+                  <button
+                    type="button"
+                    onClick={clearSelectedSources}
+                    className="text-[10.5px] font-mono text-[#8a96b2] hover:text-white cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              {/* Sources List */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-[#8a96b2] uppercase tracking-wider">
+                  <span>Your Notes & Uploads</span>
+                </div>
+
+                {sources.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#1e2840] p-6 text-center">
+                    <BookOpen className="size-8 text-[#717e9c] mx-auto mb-2 opacity-50" />
+                    <p className="text-xs font-semibold text-white">No Sources Added Yet</p>
+                    <p className="text-[11px] text-[#717e9c] mt-1 mb-3">
+                      Add handwritten photos or typed notes to start NotebookLM grounding.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSourceModal?.(null)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[#fca311] px-3 py-1.5 text-xs font-bold text-black hover:bg-[#e5940f] transition-all cursor-pointer"
+                    >
+                      <Plus className="size-3.5" />
+                      <span>Add First Note</span>
+                    </button>
+                  </div>
+                ) : (
+                  sources.map((source, idx) => {
+                    const isChecked = selectedSourceIds.includes(source.id);
+                    return (
+                      <div
+                        key={source.id}
+                        className={`group rounded-xl border p-3 transition-all ${
+                          isChecked
+                            ? "border-[#fca311]/50 bg-[#161e32]"
+                            : "border-[#1e2840] bg-[#131929] opacity-75 hover:opacity-100"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSourceSelection(source.id)}
+                            className="mt-1 size-4 rounded border-[#1e2840] accent-[#fca311] cursor-pointer"
+                            title="Toggle source in grounding context"
+                          />
+                          <div
+                            onClick={() => onOpenSourceModal?.(source)}
+                            className="flex-1 min-w-0 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-[10px] font-bold text-[#fca311]">
+                                [{idx + 1}]
+                              </span>
+                              <span className="text-xs font-bold text-white truncate">
+                                {source.title}
+                              </span>
+                              <span className="rounded px-1 text-[8.5px] font-mono font-semibold uppercase bg-[#1e2840] text-[#8a96b2]">
+                                {source.source_type}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#8a96b2] line-clamp-2 mt-1 leading-snug">
+                              {source.content || "Empty content"}
+                            </p>
+                            <div className="flex items-center gap-2 mt-1.5 text-[9.5px] font-mono text-[#717e9c]">
+                              <span>{source.content.length} chars</span>
+                              <span>•</span>
+                              <span>{new Date(source.created_at).toLocaleDateString()}</span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <button
+                              type="button"
+                              onClick={() => onOpenSourceModal?.(source)}
+                              className="p-1 text-[#8a96b2] hover:text-white transition-colors cursor-pointer"
+                              title="Edit source"
+                            >
+                              <Edit3 className="size-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteSource?.(source.id)}
+                              className="p-1 text-[#8a96b2] hover:text-red-400 transition-colors cursor-pointer"
+                              title="Delete source"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* NotebookLM Studio Quick Tools */}
+              {sources.length > 0 && (
+                <div className="pt-2 border-t border-[#1a2236] space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-white uppercase tracking-wider">
+                    <Sparkles className="size-3 text-[#fca311]" />
+                    <span>NotebookLM Studio Tools</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTriggerStudioAction?.(
+                          "Generate a comprehensive, executive-level Briefing Document derived strictly from the selected sources. Include: 1) Executive Summary, 2) Key Highlights, 3) Detailed Breakdown with citations [1], [2], 4) Strategic Takeaways."
+                        );
+                        setCurrentView("chats");
+                      }}
+                      disabled={selectedSourceIds.length === 0}
+                      className="w-full flex items-center justify-between rounded-xl border border-[#1e2840] bg-[#131929] px-3 py-2 text-xs font-semibold text-white hover:border-[#fca311] hover:bg-[#161e32] transition-all cursor-pointer disabled:opacity-40"
+                    >
+                      <div className="flex items-center gap-2">
+                        <FileText className="size-3.5 text-[#fca311]" />
+                        <span>Executive Briefing Doc</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-[#8a96b2]">1-Click</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTriggerStudioAction?.(
+                          "Create an in-depth Study Guide based strictly on the selected notes: 1) Key Concepts & Glossary, 2) Core Summary of Principles, 3) 5 Short-Answer Quiz Questions with an Answer Key citing the sources."
+                        );
+                        setCurrentView("chats");
+                      }}
+                      disabled={selectedSourceIds.length === 0}
+                      className="w-full flex items-center justify-between rounded-xl border border-[#1e2840] bg-[#131929] px-3 py-2 text-xs font-semibold text-white hover:border-[#fca311] hover:bg-[#161e32] transition-all cursor-pointer disabled:opacity-40"
+                    >
+                      <div className="flex items-center gap-2">
+                        <BookOpen className="size-3.5 text-[#fca311]" />
+                        <span>Study Guide & Quiz</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-[#8a96b2]">1-Click</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTriggerStudioAction?.(
+                          "Extract the top 5 most critical Frequently Asked Questions (FAQ) that someone would ask based on these notes, along with complete, grounded answers citing [1], [2]."
+                        );
+                        setCurrentView("chats");
+                      }}
+                      disabled={selectedSourceIds.length === 0}
+                      className="w-full flex items-center justify-between rounded-xl border border-[#1e2840] bg-[#131929] px-3 py-2 text-xs font-semibold text-white hover:border-[#fca311] hover:bg-[#161e32] transition-all cursor-pointer disabled:opacity-40"
+                    >
+                      <div className="flex items-center gap-2">
+                        <HelpCircle className="size-3.5 text-[#fca311]" />
+                        <span>Grounded FAQ Generator</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-[#8a96b2]">1-Click</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onTriggerStudioAction?.(
+                          "Identify and extract all action items, to-dos, formulas, deliverables, and next steps mentioned across the notes. Format them neatly as markdown checkboxes (- [ ])."
+                        );
+                        setCurrentView("chats");
+                      }}
+                      disabled={selectedSourceIds.length === 0}
+                      className="w-full flex items-center justify-between rounded-xl border border-[#1e2840] bg-[#131929] px-3 py-2 text-xs font-semibold text-white hover:border-[#fca311] hover:bg-[#161e32] transition-all cursor-pointer disabled:opacity-40"
+                    >
+                      <div className="flex items-center gap-2">
+                        <CheckSquare className="size-3.5 text-[#fca311]" />
+                        <span>Action Items & Checklist</span>
+                      </div>
+                      <span className="text-[10px] font-mono text-[#8a96b2]">1-Click</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : currentView === "instruction" ? (
             /* 2. DEDICATED PERSONAL INTELLIGENCE VIEW */
@@ -658,23 +923,14 @@ export function UnifiedSidebar({
                   </button>
                 </div>
 
-                <div className="relative">
-                  <select
-                    id="unified-model-select"
-                    value={model}
-                    onChange={(e) => setModel(e.target.value)}
-                    className="w-full appearance-none rounded-xl border border-[#1e2840] bg-[#131929] px-3 py-2 pr-8 font-mono text-xs font-medium text-white outline-none transition-all hover:border-[#2b395a] focus:border-[#fca311] focus:ring-1 focus:ring-[#fca311]"
-                  >
-                    {availableModels.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#717e9c]">
-                    <ChevronDown className="size-3.5" />
-                  </div>
-                </div>
+                <ModelSelector
+                  variant="sidebar"
+                  model={model}
+                  availableModels={availableModels}
+                  onSelect={setModel}
+                  onRefresh={onRefreshModels}
+                  isRefreshing={isRefreshingModels}
+                />
 
                 {/* Temperature slider */}
                 <div className="flex items-center justify-between pt-1">
@@ -737,15 +993,20 @@ export function UnifiedSidebar({
 
               {/* 7. Save & Apply Bar */}
               <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#1a2236]">
-                <div className="flex items-center gap-1.5">
-                  {justSavedPI ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleResetPI}
+                    type="button"
+                    title="Reset Personal Intelligence to balanced defaults"
+                    className="flex items-center gap-1 rounded-lg border border-[#1e2840] bg-[#131929] px-2.5 py-1 text-[11px] font-medium text-[#929eb9] hover:border-amber-400/40 hover:text-white transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="size-3 text-[#fca311]" />
+                    <span>Reset Defaults</span>
+                  </button>
+                  {justSavedPI && (
                     <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-400">
-                      <CheckCircle2 className="size-3.5 text-[#fca311]" />
-                      <span>Synced!</span>
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-[#717e9c]">
-                      Auto-saved to Browser
+                      <CheckCircle2 className="size-3.5 text-emerald-400" />
+                      <span>Saved!</span>
                     </span>
                   )}
                 </div>
@@ -823,7 +1084,7 @@ export function UnifiedSidebar({
                     >
                       <div className="flex items-center justify-between text-[11px] text-[#717e9c]">
                         <span className="font-mono text-[#fca311]">
-                          {run.model || "gemma2:2b"}
+                          {run.model || "moondream:latest"}
                         </span>
                         <div className="flex items-center gap-1.5">
                           <span>
@@ -950,7 +1211,7 @@ export function UnifiedSidebar({
                     Kamal prajapati
                   </span>
                   <div className="flex items-center gap-1 text-[10.5px] text-[#717e9c]">
-                    <span>Local {model}</span>
+                    <span suppressHydrationWarning>Local {model}</span>
                     <span>•</span>
                     <span className="text-emerald-400 font-medium">Offline</span>
                   </div>
